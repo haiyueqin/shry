@@ -69,7 +69,7 @@ narrator：内容　旁白
 .mid{width:fit-content;max-width:82%;margin:12px auto;padding:7px 14px;border-radius:14px;background:rgba(128,122,138,.18);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
 .sep{text-align:center;color:var(--sub);margin:18px 0;letter-spacing:8px}
 .book{display:block;width:100%;text-align:left;border-radius:14px;margin:8px 0;padding:12px 16px}
-.cm{margin-top:16px}.cm input,.cm textarea{margin-bottom:8px}.cm textarea{height:90px;font-family:inherit}.c{border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.c small{display:block;color:var(--sub)}.c.re{margin-left:24px}.c button{display:block;border:0;background:none;padding:0;color:var(--acc);font-size:13px}
+.cm{margin-top:16px}.cm input,.cm textarea{margin-bottom:8px}.cm textarea{height:90px;font-family:inherit}.c{border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.c small{display:block;color:var(--sub)}.c.re{margin-left:24px}.badge{display:inline-block;background:var(--acc);color:var(--card);border-radius:6px;padding:0 6px;margin:0 4px;font-size:12px}.c button{display:block;border:0;background:none;padding:0;color:var(--acc);font-size:13px}
 </style>
 <script type="application/json" id="data">[]</script>
 <script>
@@ -223,11 +223,11 @@ function download(name,text){const a=document.createElement('a');a.href=URL.crea
 function readerApp(books,cfg){
   const $=id=>document.getElementById(id),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
   const unlocked=new Map();
-  async function api(query,body){
+  async function api(query,body,path='comments'){
     const h={apikey:cfg.key};
     if(cfg.key.startsWith('eyJ'))h.Authorization='Bearer '+cfg.key;
     if(body){h['Content-Type']='application/json';h.Prefer='return=minimal'}
-    const r=await fetch(cfg.url+'/rest/v1/comments'+query,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});
+    const r=await fetch(cfg.url+'/rest/v1/'+path+query,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});
     if(!r.ok)throw 0;
     return body?null:r.json();
   }
@@ -238,9 +238,17 @@ function readerApp(books,cfg){
     cancel.onclick=()=>target(null);target(null);
     name.placeholder='昵称';name.maxLength=20;text.placeholder='说点什么…';text.maxLength=500;
     try{name.value=localStorage.getItem('nick')||''}catch{}
-    box.replaceChildren(el('h3','','评论'),tip,cancel,name,text,send,msg,list);
+    const who=el('button','','作者登录'),pass=el('input'),ok=el('button','main','确定'),auth=el('div'),state=el('div','hint');
+    pass.type='password';pass.placeholder='作者口令';auth.append(pass,ok);auth.hidden=true;
+    const key=()=>{try{return localStorage.getItem('authorPass')||''}catch{return mem}};
+    let mem='';
+    const setKey=v=>{mem=v;try{v?localStorage.setItem('authorPass',v):localStorage.removeItem('authorPass')}catch{}show()};
+    const show=()=>{const on=!!key();state.textContent=on?'当前以作者身份发表':'';who.textContent=on?'退出作者身份':'作者登录'};
+    who.onclick=()=>{if(key())setKey('');else auth.hidden=!auth.hidden};
+    ok.onclick=()=>{const v=pass.value;if(!v)return;pass.value='';auth.hidden=true;setKey(v)};
+    box.replaceChildren(el('h3','','评论'),tip,cancel,state,name,text,send,msg,list,who,auth);show();
     const load=async()=>{try{
-      const rows=await api('?select=id,name,body,created_at,reply_to&book=eq.'+encodeURIComponent(id)+'&order=created_at.desc&limit=200');
+      const rows=await api('?select=id,name,body,created_at,reply_to,is_author&book=eq.'+encodeURIComponent(id)+'&order=created_at.desc&limit=200');
       const byId=new Map(rows.map(c=>[c.id,c])),kids=new Map(),tops=[];
       for(const c of rows){
         let r=c;while(byId.has(r.reply_to))r=byId.get(r.reply_to);
@@ -249,7 +257,9 @@ function readerApp(books,cfg){
       const item=(c,re)=>{
         const d=el('div',re?'c re':'c'),to=byId.get(c.reply_to),b=el('button','','回复');
         b.onclick=()=>target(c);
-        d.append(el('small','',c.name+(to?' 回复 '+to.name:'')+' · '+new Date(c.created_at).toLocaleString('zh-CN')),el('div','',c.body),b);return d;
+        const h=el('small','',c.name);if(c.is_author)h.append(el('span','badge','作者'));
+        h.append((to?' 回复 '+to.name:'')+' · '+new Date(c.created_at).toLocaleString('zh-CN'));
+        d.append(h,el('div','',c.body),b);return d;
       };
       list.replaceChildren(...(rows.length?tops.flatMap(t=>[item(t),...(kids.get(t.id)||[]).map(k=>item(k,true))]):[el('div','hint','还没有评论，来抢第一条。')]));
     }catch{list.replaceChildren(el('div','hint','评论暂时加载不出来。'))}};
@@ -257,8 +267,11 @@ function readerApp(books,cfg){
       const n=name.value.trim(),t=text.value.trim();
       if(!n||!t){msg.textContent='昵称和内容都要填';return}
       send.disabled=true;msg.textContent='发送中…';
-      try{await api('',{book:id,name:n,body:t,...(replyTo?{reply_to:replyTo}:{})});text.value='';target(null);msg.textContent='';try{localStorage.setItem('nick',n)}catch{};await load()}
-      catch{msg.textContent='发送失败，请稍后再试'}
+      try{
+        const k=key();
+        if(k)await api('',{p_pass:k,p_book:id,p_name:n,p_body:t,p_reply_to:replyTo},'rpc/author_comment');
+        else await api('',{book:id,name:n,body:t,...(replyTo?{reply_to:replyTo}:{})});text.value='';target(null);msg.textContent='';try{localStorage.setItem('nick',n)}catch{};await load()}
+      catch{msg.textContent=key()?'发送失败：口令可能不对，点下面“退出作者身份”后重新登录。':'发送失败，请稍后再试'}
       send.disabled=false;
     };
     load();
