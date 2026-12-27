@@ -69,7 +69,7 @@ narrator：内容　旁白
 .mid{width:fit-content;max-width:82%;margin:12px auto;padding:7px 14px;border-radius:14px;background:rgba(128,122,138,.18);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
 .sep{text-align:center;color:var(--sub);margin:18px 0;letter-spacing:8px}
 .book{display:block;width:100%;text-align:left;border-radius:14px;margin:8px 0;padding:12px 16px}
-.cm{margin-top:16px}.cm input,.cm textarea{margin-bottom:8px}.cm textarea{height:90px;font-family:inherit}.c{border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.c small{display:block;color:var(--sub)}
+.cm{margin-top:16px}.cm input,.cm textarea{margin-bottom:8px}.cm textarea{height:90px;font-family:inherit}.c{border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.c small{display:block;color:var(--sub)}.c.re{margin-left:24px}.c button{display:block;border:0;background:none;padding:0;color:var(--acc);font-size:13px}
 </style>
 <script type="application/json" id="data">[]</script>
 <script>
@@ -232,19 +232,32 @@ function readerApp(books,cfg){
     return body?null:r.json();
   }
   function comments(box,id){
-    const list=el('div'),name=el('input'),text=el('textarea'),send=el('button','main','发表评论'),msg=el('div','hint');
+    const list=el('div'),name=el('input'),text=el('textarea'),send=el('button','main','发表评论'),msg=el('div','hint'),tip=el('div','hint'),cancel=el('button','','取消回复');
+    let replyTo=null;
+    const target=c=>{replyTo=c?c.id:null;tip.textContent=c?'正在回复 '+c.name:'';cancel.hidden=!c;if(c){name.scrollIntoView({block:'center'});text.focus({preventScroll:true})}};
+    cancel.onclick=()=>target(null);target(null);
     name.placeholder='昵称';name.maxLength=20;text.placeholder='说点什么…';text.maxLength=500;
     try{name.value=localStorage.getItem('nick')||''}catch{}
-    box.replaceChildren(el('h3','','评论'),name,text,send,msg,list);
+    box.replaceChildren(el('h3','','评论'),tip,cancel,name,text,send,msg,list);
     const load=async()=>{try{
-      const rows=await api('?select=name,body,created_at&book=eq.'+encodeURIComponent(id)+'&order=created_at.desc&limit=200');
-      list.replaceChildren(...(rows.length?rows.map(c=>{const d=el('div','c',c.body);d.prepend(el('small','',c.name+' · '+new Date(c.created_at).toLocaleString('zh-CN')));return d}):[el('div','hint','还没有评论，来抢第一条。')]));
+      const rows=await api('?select=id,name,body,created_at,reply_to&book=eq.'+encodeURIComponent(id)+'&order=created_at.desc&limit=200');
+      const byId=new Map(rows.map(c=>[c.id,c])),kids=new Map(),tops=[];
+      for(const c of rows){
+        let r=c;while(byId.has(r.reply_to))r=byId.get(r.reply_to);
+        if(r===c)tops.push(c);else{if(!kids.has(r.id))kids.set(r.id,[]);kids.get(r.id).unshift(c)}
+      }
+      const item=(c,re)=>{
+        const d=el('div',re?'c re':'c'),to=byId.get(c.reply_to),b=el('button','','回复');
+        b.onclick=()=>target(c);
+        d.append(el('small','',c.name+(to?' 回复 '+to.name:'')+' · '+new Date(c.created_at).toLocaleString('zh-CN')),el('div','',c.body),b);return d;
+      };
+      list.replaceChildren(...(rows.length?tops.flatMap(t=>[item(t),...(kids.get(t.id)||[]).map(k=>item(k,true))]):[el('div','hint','还没有评论，来抢第一条。')]));
     }catch{list.replaceChildren(el('div','hint','评论暂时加载不出来。'))}};
     send.onclick=async()=>{
       const n=name.value.trim(),t=text.value.trim();
       if(!n||!t){msg.textContent='昵称和内容都要填';return}
       send.disabled=true;msg.textContent='发送中…';
-      try{await api('',{book:id,name:n,body:t});text.value='';msg.textContent='';try{localStorage.setItem('nick',n)}catch{};await load()}
+      try{await api('',{book:id,name:n,body:t,...(replyTo?{reply_to:replyTo}:{})});text.value='';target(null);msg.textContent='';try{localStorage.setItem('nick',n)}catch{};await load()}
       catch{msg.textContent='发送失败，请稍后再试'}
       send.disabled=false;
     };
