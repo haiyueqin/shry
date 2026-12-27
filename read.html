@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>对话小说书架</title><style>
+:root{--bg:#f4f1ec;--card:#fff;--ink:#27242b;--sub:#7b7582;--line:#ddd7cf;--acc:#6a4fd0}
+@media (prefers-color-scheme:dark){:root{--bg:#17151b;--card:#221f29;--ink:#ece9f0;--sub:#9993a3;--line:#37323f;--acc:#a892ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+
+header,main{max-width:980px;margin:auto;padding:12px 16px}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}h1{font-size:19px;margin:0 auto 0 0}
+button{font:inherit;padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.on,button.main{background:var(--acc);border-color:var(--acc);color:var(--card)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.cols{grid-template-columns:1fr}}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+textarea{height:52vh;resize:vertical;font-family:ui-monospace,Menlo,"PingFang SC",monospace;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+#preview{max-height:70vh;overflow:auto}
+.hint{color:var(--sub);font-size:13px;white-space:pre-line}
+
+
+.novel h2{text-align:center;margin:4px 0 16px;font-size:20px}
+.msg{display:flex;gap:8px;margin:10px 0;align-items:flex-start}.msg.r{flex-direction:row-reverse}
+.body{max-width:78%}.name{font-size:12px;color:var(--sub)}.r .name{text-align:right}
+.bub{background:color-mix(in srgb,var(--c) 17%,transparent);border-radius:4px 14px 14px 14px;padding:7px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.r .bub{border-radius:14px 4px 14px 14px}
+.nar{text-align:center;color:var(--sub);margin:14px 8%;white-space:pre-wrap;overflow-wrap:anywhere}
+.mid{width:fit-content;max-width:82%;margin:12px auto;padding:7px 14px;border-radius:14px;background:color-mix(in srgb,var(--sub) 16%,transparent);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
+.sep{text-align:center;color:var(--sub);margin:18px 0;letter-spacing:8px}
+.book{display:block;width:100%;text-align:left;border-radius:14px;margin:8px 0;padding:12px 16px}
+.cm{margin-top:16px}.cm input,.cm textarea{margin-bottom:8px}.cm textarea{height:90px;font-family:inherit}.c{border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.c small{display:block;color:var(--sub)}
+</style></head><body><header><h1>💬 对话小说书架</h1></header><main><section id="shelf"><div id="list"></div></section><section id="read" hidden><div class="row"><button id="back">← 书架</button></div><div class="box" id="reader"></div><div class="cm" id="cm"></div></section></main><script type="application/json" id="data">[]</script><script>function renderNovel(box,title,code,limit){
+  const colors={紫:'#7b5fd9',粉:'#d9609a',蓝:'#3f86d6',绿:'#3a9d6e',橙:'#d9822b',灰:'#7d7a85'};
+  const auto=Object.values(colors), roles=new Map(), items=[];
+  let cur=null;
+  const role=n=>{if(!roles.has(n))roles.set(n,{c:auto[roles.size%auto.length],r:false});return roles.get(n)};
+  for(const raw of code.split(/\r?\n/)){
+    const s=raw.trim(); let m;
+    if(!s)continue;
+    if(/^[=＝]/.test(s)){const text=s.slice(1).trim().replace(/[#＃]/g,'\n');cur=null;items.push({t:'mid',text});continue}
+    if(/^(--|——)$/.test(s)){cur=null;continue}
+    if(s==='#'||s==='＃'){cur=null;items.push({t:'sep'});continue}
+    if(m=s.match(/^[@＠]\s*[:：]?\s*(.+)$/)){cur=role(m[1].trim());continue}
+    m=s.match(/^([^:：]{1,20})[:：]\s*(.*)$/);
+    if(cur&&m&&/^(头像|颜色|位置)$/.test(m[1])){
+      if(m[1]==='颜色'&&colors[m[2][0]])cur.c=colors[m[2][0]];
+      if(m[1]==='位置')cur.r=m[2].startsWith('右');
+      continue}
+    cur=null;
+    const text=(m?m[2]:s).replace(/[#＃]/g,'\n');
+    const who=m?m[1].trim():'narrator';
+    if(/^(narrator|旁白)$/i.test(who))items.push({t:'nar',text});
+    else{role(who);items.push({t:'say',who,text})}
+  }
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+  const wrap=el('div','novel');wrap.append(el('h2','',title||'未命名'));
+  for(const it of items.slice(0,limit??items.length)){
+    if(it.t==='sep')wrap.append(el('div','sep','◆◆◆'));
+    else if(it.t==='mid')wrap.append(el('div','mid',it.text));
+    else if(it.t==='nar')wrap.append(el('div','nar',it.text));
+    else{const r=roles.get(it.who),row=el('div','msg'+(r.r?' r':'')),b=el('div','body');
+      row.style.setProperty('--c',r.c);b.append(el('div','name',it.who),el('div','bub',it.text));row.append(b);wrap.append(row)}
+  }
+  box.replaceChildren(wrap);
+  return items.length;
+}
+async function cryptKey(pw,salt){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function unseal(e,pw){
+  const b=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b(e.i)},await cryptKey(pw,b(e.s)),b(e.d)));
+}
+function lockForm(box,title,enc,done){
+  const f=document.createElement('form'),h=document.createElement('h3'),i=document.createElement('input'),b=document.createElement('button'),m=document.createElement('p');
+  h.textContent='🔒 '+title;i.type='password';i.placeholder='输入阅读密码';b.textContent='打开';b.style.marginTop='8px';
+  f.append(h,i,b,m);box.replaceChildren(f);
+  f.onsubmit=async ev=>{ev.preventDefault();m.textContent='解锁中…';
+    try{done(await unseal(enc,i.value),i.value)}catch{m.textContent='密码不对，或当前浏览器不支持解密'}};
+}
+function readerApp(books,cfg){
+  const $=id=>document.getElementById(id),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+  const unlocked=new Map();
+  async function api(query,body){
+    const h={apikey:cfg.key};
+    if(cfg.key.startsWith('eyJ'))h.Authorization='Bearer '+cfg.key;
+    if(body){h['Content-Type']='application/json';h.Prefer='return=minimal'}
+    const r=await fetch(cfg.url+'/rest/v1/comments'+query,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});
+    if(!r.ok)throw 0;
+    return body?null:r.json();
+  }
+  function comments(box,id){
+    const list=el('div'),name=el('input'),text=el('textarea'),send=el('button','main','发表评论'),msg=el('div','hint');
+    name.placeholder='昵称';name.maxLength=20;text.placeholder='说点什么…';text.maxLength=500;
+    try{name.value=localStorage.getItem('nick')||''}catch{}
+    box.replaceChildren(el('h3','','评论'),name,text,send,msg,list);
+    const load=async()=>{try{
+      const rows=await api('?select=name,body,created_at&book=eq.'+encodeURIComponent(id)+'&order=created_at.desc&limit=200');
+      list.replaceChildren(...(rows.length?rows.map(c=>{const d=el('div','c',c.body);d.prepend(el('small','',c.name+' · '+new Date(c.created_at).toLocaleString('zh-CN')));return d}):[el('div','hint','还没有评论，来抢第一条。')]));
+    }catch{list.replaceChildren(el('div','hint','评论暂时加载不出来。'))}};
+    send.onclick=async()=>{
+      const n=name.value.trim(),t=text.value.trim();
+      if(!n||!t){msg.textContent='昵称和内容都要填';return}
+      send.disabled=true;msg.textContent='发送中…';
+      try{await api('',{book:id,name:n,body:t});text.value='';msg.textContent='';try{localStorage.setItem('nick',n)}catch{};await load()}
+      catch{msg.textContent='发送失败，请稍后再试'}
+      send.disabled=false;
+    };
+    load();
+  }
+  function route(){
+    const id=location.hash.slice(3),b=location.hash.startsWith('#b-')?books.find(x=>x.id===id):null;
+    $('shelf').hidden=!!b;$('read').hidden=!b;$('cm').replaceChildren();
+    if(!b)return;
+    const open=code=>{renderNovel($('reader'),b.title,code);if(cfg.url&&cfg.key)comments($('cm'),b.id)};
+    if(!b.enc)open(b.code);
+    else if(unlocked.has(id))open(unlocked.get(id));
+    else lockForm($('reader'),b.title,b.enc,code=>{unlocked.set(id,code);if(location.hash==='#b-'+id)open(code)});
+    scrollTo(0,0);
+  }
+  $('list').replaceChildren(...(books.length?books.map(b=>{const e=el('button','book',(b.enc?'🔒 ':'📖 ')+b.title);e.onclick=()=>location.hash='b-'+b.id;return e}):[el('div','hint','还没有书。')]));
+  $('back').onclick=()=>location.hash='';
+  addEventListener('hashchange',route);route();
+}
+readerApp(JSON.parse(document.getElementById("data").textContent),{"url":"https://ltpjdkjszwnafrdmqixf.supabase.co","key":"sb_publishable__w9ZrZI1CIQJx5V4v4NuGQ_N4XYTeXH"})</script></body></html>
