@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的对话小说</title>
+<style>
+:root{--bg:#f4f1ec;--card:#fff;--ink:#27242b;--sub:#7b7582;--line:#ddd7cf;--acc:#6a4fd0}
+@media (prefers-color-scheme:dark){:root{--bg:#17151b;--card:#221f29;--ink:#ece9f0;--sub:#9993a3;--line:#37323f;--acc:#a892ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header,main{max-width:980px;margin:auto;padding:12px 16px}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}h1{font-size:19px;margin:0 auto 0 0}
+button{font:inherit;padding:6px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.on,button.main{background:var(--acc);border-color:var(--acc);color:var(--card)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.cols{grid-template-columns:1fr}}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+textarea{height:52vh;resize:vertical;font-family:ui-monospace,Menlo,"PingFang SC",monospace;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+#preview{max-height:70vh;overflow:auto}
+.hint{color:var(--sub);font-size:13px;white-space:pre-line}
+</style>
+<header><h1>💬 对话小说工坊</h1><button id="tWrite" class="on">写作</button><button id="tShelf">书架</button></header>
+<main>
+<section id="write">
+ <div class="cols">
+  <div>
+   <input id="title" placeholder="书名" maxlength="60">
+   <input id="pw" type="password" placeholder="阅读密码（可选，填了就加密）" autocomplete="new-password" style="margin-top:8px">
+   <div class="row"><textarea id="code" aria-label="小说代码" spellcheck="false"></textarea></div>
+   <div class="row">
+    <button class="main" id="pub">保存到书架</button>
+    <button id="exp">导出单本</button>
+    <button id="copy">复制代码</button>
+    <button id="neu">新建</button>
+   </div>
+   <div id="msg" class="hint" role="status"></div>
+   <details class="box"><summary>代码写法</summary><div class="hint">@角色名　　开始设置一个角色（@：角色名 也行）
+颜色：粉　　可选：紫 粉 蓝 绿 橙 灰
+位置：右　　可选，气泡靠右
+--　　　　　分隔不同的角色设置
+角色名：内容　对话
+＝内容　　　　居中气泡（旁白、提示、时间都行）
+narrator：内容　旁白
+#　　　　　单独一行 = 分隔线；写在句子里 = 换行</div></details>
+  </div>
+  <div class="box" id="preview"></div>
+ </div>
+</section>
+<section id="shelf" hidden><div class="row"><button id="site" class="main">生成网站文件</button></div><div id="shelfMsg" class="hint"></div><div id="list"></div></section>
+<section id="read" hidden>
+ <div class="row"><button id="back">← 书架</button><button id="step">逐条阅读</button><button id="edit" hidden>编辑</button><button id="del" hidden>删除</button><button id="link">复制本书链接</button></div>
+ <div id="linkOut" class="hint"></div>
+ <div class="box" id="reader"></div>
+</section>
+</main>
+<style>
+.novel h2{text-align:center;margin:4px 0 16px;font-size:20px}
+.msg{display:flex;gap:8px;margin:10px 0;align-items:flex-start}.msg.r{flex-direction:row-reverse}
+.body{max-width:78%}.name{font-size:12px;color:var(--sub)}.r .name{text-align:right}
+.bub{background:color-mix(in srgb,var(--c) 17%,transparent);border-radius:4px 14px 14px 14px;padding:7px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.r .bub{border-radius:14px 4px 14px 14px}
+.nar{text-align:center;color:var(--sub);margin:14px 8%;white-space:pre-wrap;overflow-wrap:anywhere}
+.mid{width:fit-content;max-width:82%;margin:12px auto;padding:7px 14px;border-radius:14px;background:color-mix(in srgb,var(--sub) 16%,transparent);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
+.sep{text-align:center;color:var(--sub);margin:18px 0;letter-spacing:8px}
+.book{display:block;width:100%;text-align:left;border-radius:14px;margin:8px 0;padding:12px 16px}
+</style>
+<script type="application/json" id="data">[]</script>
+<script>
+// 解析与渲染（导出的网页文件也用这一段）
+function renderNovel(box,title,code,limit){
+  const colors={紫:'#7b5fd9',粉:'#d9609a',蓝:'#3f86d6',绿:'#3a9d6e',橙:'#d9822b',灰:'#7d7a85'};
+  const auto=Object.values(colors), roles=new Map(), items=[];
+  let cur=null;
+  const role=n=>{if(!roles.has(n))roles.set(n,{c:auto[roles.size%auto.length],r:false});return roles.get(n)};
+  for(const raw of code.split(/\r?\n/)){
+    const s=raw.trim(); let m;
+    if(!s)continue;
+    if(/^[=＝]/.test(s)){const text=s.slice(1).trim().replace(/[#＃]/g,'\n');cur=null;items.push({t:'mid',text});continue}
+    if(/^(--|——)$/.test(s)){cur=null;continue}
+    if(s==='#'||s==='＃'){cur=null;items.push({t:'sep'});continue}
+    if(m=s.match(/^[@＠]\s*[:：]?\s*(.+)$/)){cur=role(m[1].trim());continue}
+    m=s.match(/^([^:：]{1,20})[:：]\s*(.*)$/);
+    if(cur&&m&&/^(头像|颜色|位置)$/.test(m[1])){
+      if(m[1]==='颜色'&&colors[m[2][0]])cur.c=colors[m[2][0]];
+      if(m[1]==='位置')cur.r=m[2].startsWith('右');
+      continue}
+    cur=null;
+    const text=(m?m[2]:s).replace(/[#＃]/g,'\n');
+    const who=m?m[1].trim():'narrator';
+    if(/^(narrator|旁白)$/i.test(who))items.push({t:'nar',text});
+    else{role(who);items.push({t:'say',who,text})}
+  }
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+  const wrap=el('div','novel');wrap.append(el('h2','',title||'未命名'));
+  for(const it of items.slice(0,limit??items.length)){
+    if(it.t==='sep')wrap.append(el('div','sep','◆◆◆'));
+    else if(it.t==='mid')wrap.append(el('div','mid',it.text));
+    else if(it.t==='nar')wrap.append(el('div','nar',it.text));
+    else{const r=roles.get(it.who),row=el('div','msg'+(r.r?' r':'')),b=el('div','body');
+      row.style.setProperty('--c',r.c);b.append(el('div','name',it.who),el('div','bub',it.text));row.append(b);wrap.append(row)}
+  }
+  box.replaceChildren(wrap);
+  return items.length;
+}
+</script>
+<script>
+// 加密：PBKDF2 + AES-GCM（导出的网页文件也用这一段）
+async function cryptKey(pw,salt){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function seal(text,pw){
+  const s=crypto.getRandomValues(new Uint8Array(16)),i=crypto.getRandomValues(new Uint8Array(12));
+  const d=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:i},await cryptKey(pw,s),new TextEncoder().encode(text)));
+  const b=a=>{let t='';for(const x of a)t+=String.fromCharCode(x);return btoa(t)};
+  return{s:b(s),i:b(i),d:b(d)};
+}
+async function unseal(e,pw){
+  const b=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b(e.i)},await cryptKey(pw,b(e.s)),b(e.d)));
+}
+function lockForm(box,title,enc,done){
+  const f=document.createElement('form'),h=document.createElement('h3'),i=document.createElement('input'),b=document.createElement('button'),m=document.createElement('p');
+  h.textContent='🔒 '+title;i.type='password';i.placeholder='输入阅读密码';b.textContent='打开';b.style.marginTop='8px';
+  f.append(h,i,b,m);box.replaceChildren(f);
+  f.onsubmit=async ev=>{ev.preventDefault();m.textContent='解锁中…';
+    try{done(await unseal(enc,i.value),i.value)}catch{m.textContent='密码不对，或当前浏览器不支持解密'}};
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const PAGE=document.documentElement.cloneNode(true); // 页面原样，用来生成网站文件
+const SITE=JSON.parse($('data').textContent);
+const sample=`@林夏
+颜色：橙
+位置：右
+--
+@周屿
+颜色：蓝
+--
+narrator：晚上十一点，林夏的手机亮了一下。
+周屿：你睡了吗？
+林夏：睡了。#现在是梦游在回你。
+周屿：那梦游的人，能下楼一趟吗
+林夏：？？外面零下三度
+周屿：我知道。#我在你楼下。
+#
+narrator：她拉开窗帘。路灯下站着一个人，怀里鼓鼓的。
+林夏：你怀里藏了什么
+周屿：烤红薯。
+周屿：再不下来它就凉了，我也是。
+＝单元楼的门开了`;
+let books=[],editing=null,opened=null,limit=null,total=0,askDel=false,sureOpen=false;
+const unlocked=new Map();
+
+const store={get(){try{return JSON.parse(localStorage.getItem('draft'))}catch{return null}},set(v){try{localStorage.setItem('draft',JSON.stringify(v))}catch{}}};
+const draft=()=>({title:$('title').value,code:$('code').value,editing});
+function fill(d){$('title').value=d.title;$('code').value=d.code;editing=d.editing||null;preview()}
+function preview(){renderNovel($('preview'),$('title').value,$('code').value)}
+function changed(){preview();store.set(draft())}
+$('title').oninput=$('code').oninput=changed;
+const boot=d=>{fill(d&&d.code!=null?d:store.get()||{title:'零下三度的红薯',code:sample})};
+window.claude?.hot?.snapshot(draft);
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+
+const say=t=>$('msg').textContent=t;
+async function copy(text,out){try{await navigator.clipboard.writeText(text);out.textContent='已复制'}catch{out.textContent='请手动复制：\n'+text}}
+$('copy').onclick=()=>copy($('code').value,$('msg'));
+let sureNew=0;
+$('neu').onclick=()=>{if(!sureNew){sureNew=1;say('再点一次“新建”会清空当前草稿');setTimeout(()=>sureNew=0,4000);return}sureNew=0;say('');$('pw').value='';fill({title:'',code:'@角色A\n位置：右\n--\n@角色B\n\nnarrator：\n'});store.set(draft())};
+
+function show(v){for(const s of['write','shelf','read'])$(s).hidden=s!==v;$('tWrite').className=v==='write'?'on':'';$('tShelf').className=v==='write'?'':'on'}
+function route(){
+  const h=location.hash.slice(1);
+  if(h.startsWith('b-')){opened=h.slice(2);limit=null;askDel=false;$('linkOut').textContent='';show('read');paint()}
+  else if(h==='shelf')show('shelf');else show('write');
+}
+function go(h){if(location.hash==='#'+h)route();else location.hash=h}
+$('tWrite').onclick=()=>go('write');$('tShelf').onclick=$('back').onclick=()=>go('shelf');
+addEventListener('hashchange',route);
+
+function paint(){
+  const b=books.find(x=>x.id===opened);
+  const open=b&&(b.enc?unlocked.get(b.enc.d):{code:b.code});
+  $('del').hidden=!b;$('edit').hidden=!open;$('step').hidden=!open;$('del').textContent='删除';
+  if(!b){$('reader').textContent='没有找到这本书。';return}
+  if(!open){if($('reader').dataset.lock!==b.enc.d||!$('reader').querySelector('form')){$('reader').dataset.lock=b.enc.d;lockForm($('reader'),b.title,b.enc,(code,pw)=>{unlocked.set(b.enc.d,{code,pw});paint()})}return}
+  total=renderNovel($('reader'),b.title,open.code,limit??undefined);
+  $('step').textContent=limit==null?'逐条阅读':'显示全部';
+}
+$('step').onclick=()=>{limit=limit==null?1:null;paint()};
+$('reader').onclick=()=>{if(limit!=null&&limit<total){limit++;paint();$('reader').firstChild.lastChild.scrollIntoView({block:'nearest'})}};
+$('link').onclick=()=>copy('#b-'+opened,$('linkOut')).then(()=>$('linkOut').textContent+='（这是后缀：接在你的网址后面，打开就是这本书）');
+$('edit').onclick=()=>{const b=books.find(x=>x.id===opened);const o=b.enc?unlocked.get(b.enc.d):{code:b.code,pw:''};$('pw').value=o.pw;fill({title:b.title,code:o.code,editing:b.id});store.set(draft());go('write')};
+$('del').onclick=async()=>{if(!askDel){askDel=true;$('del').textContent='确认删除？';return}
+  if(!saveBooks(books.filter(b=>b.id!==opened))){$('linkOut').textContent='删除失败';return}shelf();go('shelf')};
+
+function shelf(){
+  $('shelfMsg').textContent=books.length?'':'书架还是空的，去“写作”页发布第一本吧。';
+  $('list').replaceChildren(...books.map(b=>{const e=document.createElement('button');e.className='book';e.textContent=(b.enc?'🔒 ':'📖 ')+b.title;e.onclick=()=>go('b-'+b.id);return e}));
+}
+function saveBooks(list){try{localStorage.setItem('books',JSON.stringify(list));books=list;return true}catch{return false}}
+$('pub').onclick=async()=>{
+  if(!$('code').value.trim())return say('内容还是空的');
+  const id=editing||Date.now().toString(36),pw=$('pw').value;
+  if(!pw&&books.find(b=>b.id===id)?.enc&&!sureOpen){sureOpen=true;return say('这本书原来是加密的。要取消加密，请再点一次；否则先填密码。')}
+  sureOpen=false;
+  try{
+    const book={id,title:$('title').value.trim()||'未命名',...(pw?{enc:await seal($('code').value,pw)}:{code:$('code').value}),at:Date.now()};
+    if(!saveBooks([book,...books.filter(b=>b.id!==id)]))throw 0;
+    editing=id;store.set(draft());shelf();say('');go('b-'+id);
+  }catch{say('保存失败：浏览器不允许存储或加密。请用系统浏览器打开。')}
+};
+function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/html'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('site').onclick=()=>{
+  const page=PAGE.cloneNode(true);
+  page.querySelector('#data').textContent=JSON.stringify(books).replace(/</g,'\\u003c');
+  download('index.html','<!DOCTYPE html>\n'+page.outerHTML);
+  $('shelfMsg').textContent='已生成 index.html（含书架上全部 '+books.length+' 本）。把它上传到网站托管即可。';
+};
+$('exp').onclick=async()=>{
+  const title=$('title').value.trim()||'未命名';
+  const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
+  const end='</'+'script>',pw=$('pw').value;
+  let enc=null;
+  try{if(pw)enc=await seal($('code').value,pw)}catch{return say('加密失败，没有导出')}
+  const data=JSON.stringify([title,pw?null:$('code').value,enc]).replace(/</g,'\\u003c');
+  const fns=[renderNovel,cryptKey,unseal,lockForm].join('\n');
+  const html='<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><main id="r" style="max-width:640px"></main><script>'+fns+';const d='+data+',r=document.getElementById("r");d[2]?lockForm(r,d[0],d[2],c=>renderNovel(r,d[0],c)):renderNovel(r,d[0],d[1])'+end;
+  download((title.replace(/[^\p{L}\p{N} _.-]/gu,'')||'novel')+'.html',html);say('已导出，发给朋友用浏览器打开即可阅读。')
+};
+// 网站自带的书 + 本机保存的书
+let local=null;try{local=JSON.parse(localStorage.getItem('books'))}catch{}
+const known=new Map(SITE.map(b=>[b.id,b]));
+if(local)for(const b of local){const o=known.get(b.id);if(!o||b.at>=o.at)known.set(b.id,b)}
+books=[...known.values()].sort((a,b)=>b.at-a.at);
+shelf();
+if(SITE.length&&!location.hash)history.replaceState(null,'','#shelf');
+route();
+</script>
+</body>
+</html>
