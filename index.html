@@ -53,7 +53,7 @@ narrator：内容　旁白
   <div class="box" id="preview"></div>
  </div>
 </section>
-<section id="shelf" hidden><div class="row"><button id="site" class="main">生成网站文件</button></div><div id="shelfMsg" class="hint"></div><div id="list"></div></section>
+<section id="shelf" hidden><details class="box"><summary>评论设置（只需填一次）</summary><input id="sbUrl" placeholder="Project URL（https://xxxx.supabase.co）" style="margin-top:8px"><input id="sbKey" placeholder="Publishable key（sb_publishable_ 开头）" style="margin-top:8px"></details><div class="row"><button id="site" class="main">生成读者版</button></div><div id="shelfMsg" class="hint"></div><div id="list"></div></section>
 <section id="read" hidden>
  <div class="row"><button id="back">← 书架</button><button id="step">逐条阅读</button><button id="edit" hidden>编辑</button><button id="del" hidden>删除</button><button id="link">复制本书链接</button></div>
  <div id="linkOut" class="hint"></div>
@@ -69,6 +69,7 @@ narrator：内容　旁白
 .mid{width:fit-content;max-width:82%;margin:12px auto;padding:7px 14px;border-radius:14px;background:color-mix(in srgb,var(--sub) 16%,transparent);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
 .sep{text-align:center;color:var(--sub);margin:18px 0;letter-spacing:8px}
 .book{display:block;width:100%;text-align:left;border-radius:14px;margin:8px 0;padding:12px 16px}
+.cm{margin-top:16px}.cm input,.cm textarea{margin-bottom:8px}.cm textarea{height:90px;font-family:inherit}.c{border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.c small{display:block;color:var(--sub)}
 </style>
 <script type="application/json" id="data">[]</script>
 <script>
@@ -218,11 +219,67 @@ $('pub').onclick=async()=>{
   }catch{say('保存失败：浏览器不允许存储或加密。请用系统浏览器打开。')}
 };
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/html'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+// 读者版页面的全部逻辑（会原样写进 read.html）
+function readerApp(books,cfg){
+  const $=id=>document.getElementById(id),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+  const unlocked=new Map();
+  async function api(query,body){
+    const h={apikey:cfg.key};
+    if(cfg.key.startsWith('eyJ'))h.Authorization='Bearer '+cfg.key;
+    if(body){h['Content-Type']='application/json';h.Prefer='return=minimal'}
+    const r=await fetch(cfg.url+'/rest/v1/comments'+query,body?{method:'POST',headers:h,body:JSON.stringify(body)}:{headers:h});
+    if(!r.ok)throw 0;
+    return body?null:r.json();
+  }
+  function comments(box,id){
+    const list=el('div'),name=el('input'),text=el('textarea'),send=el('button','main','发表评论'),msg=el('div','hint');
+    name.placeholder='昵称';name.maxLength=20;text.placeholder='说点什么…';text.maxLength=500;
+    try{name.value=localStorage.getItem('nick')||''}catch{}
+    box.replaceChildren(el('h3','','评论'),name,text,send,msg,list);
+    const load=async()=>{try{
+      const rows=await api('?select=name,body,created_at&book=eq.'+encodeURIComponent(id)+'&order=created_at.desc&limit=200');
+      list.replaceChildren(...(rows.length?rows.map(c=>{const d=el('div','c',c.body);d.prepend(el('small','',c.name+' · '+new Date(c.created_at).toLocaleString('zh-CN')));return d}):[el('div','hint','还没有评论，来抢第一条。')]));
+    }catch{list.replaceChildren(el('div','hint','评论暂时加载不出来。'))}};
+    send.onclick=async()=>{
+      const n=name.value.trim(),t=text.value.trim();
+      if(!n||!t){msg.textContent='昵称和内容都要填';return}
+      send.disabled=true;msg.textContent='发送中…';
+      try{await api('',{book:id,name:n,body:t});text.value='';msg.textContent='';try{localStorage.setItem('nick',n)}catch{};await load()}
+      catch{msg.textContent='发送失败，请稍后再试'}
+      send.disabled=false;
+    };
+    load();
+  }
+  function route(){
+    const id=location.hash.slice(3),b=location.hash.startsWith('#b-')?books.find(x=>x.id===id):null;
+    $('shelf').hidden=!!b;$('read').hidden=!b;$('cm').replaceChildren();
+    if(!b)return;
+    const open=code=>{renderNovel($('reader'),b.title,code);if(cfg.url&&cfg.key)comments($('cm'),b.id)};
+    if(!b.enc)open(b.code);
+    else if(unlocked.has(id))open(unlocked.get(id));
+    else lockForm($('reader'),b.title,b.enc,code=>{unlocked.set(id,code);if(location.hash==='#b-'+id)open(code)});
+    scrollTo(0,0);
+  }
+  $('list').replaceChildren(...(books.length?books.map(b=>{const e=el('button','book',(b.enc?'🔒 ':'📖 ')+b.title);e.onclick=()=>location.hash='b-'+b.id;return e}):[el('div','hint','还没有书。')]));
+  $('back').onclick=()=>location.hash='';
+  addEventListener('hashchange',route);route();
+}
+const json=v=>JSON.stringify(v).replace(/</g,'\\u003c');
+function readerPage(list,cfg){
+  const css=[...PAGE.querySelectorAll('style')].map(s=>s.textContent).join('\n'),end='</'+'script>';
+  return '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>对话小说书架</title><style>'+css+'</style></head><body>'
+    +'<header><h1>💬 对话小说书架</h1></header><main><section id="shelf"><div id="list"></div></section><section id="read" hidden><div class="row"><button id="back">← 书架</button></div><div class="box" id="reader"></div><div class="cm" id="cm"></div></section></main>'
+    +'<script type="application/json" id="data">'+json(list)+end
+    +'<script>'+[renderNovel,cryptKey,unseal,lockForm,readerApp].join('\n')+'\nreaderApp(JSON.parse(document.getElementById("data").textContent),'+json(cfg)+')'+end+'</body></html>';
+}
+const readCfg=()=>({url:$('sbUrl').value.trim().replace(/\/+(rest\/v1\/?)?$/,''),key:$('sbKey').value.trim()});
+try{const c=JSON.parse(localStorage.getItem('cfg'))||{};$('sbUrl').value=c.url||'';$('sbKey').value=c.key||''}catch{}
+$('sbUrl').oninput=$('sbKey').oninput=()=>{try{localStorage.setItem('cfg',JSON.stringify(readCfg()))}catch{}};
 $('site').onclick=()=>{
-  const page=PAGE.cloneNode(true);
-  page.querySelector('#data').textContent=JSON.stringify(books).replace(/</g,'\\u003c');
-  download('index.html','<!DOCTYPE html>\n'+page.outerHTML);
-  $('shelfMsg').textContent='已生成 index.html（含书架上全部 '+books.length+' 本）。把它上传到网站托管即可。';
+  const cfg=readCfg();
+  if(cfg.key.startsWith('sb_secret_')){$('shelfMsg').textContent='这是 secret key，不能放进网页。请换成 publishable key。';return}
+  download('read.html',readerPage(books,cfg));
+  $('shelfMsg').textContent='已生成 read.html（共 '+books.length+' 本，'+(cfg.url&&cfg.key?'带评论':'未填评论设置，不带评论')+'）。上传到仓库即可。';
 };
 $('exp').onclick=async()=>{
   const title=$('title').value.trim()||'未命名';
@@ -243,6 +300,13 @@ books=[...known.values()].sort((a,b)=>b.at-a.at);
 shelf();
 if(SITE.length&&!location.hash)history.replaceState(null,'','#shelf');
 route();
+// 换设备时，从已上传的读者版里找回书
+fetch('read.html',{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
+  const d=t&&new DOMParser().parseFromString(t,'text/html').getElementById('data');if(!d)return;
+  let had=null;try{had=localStorage.getItem('books')}catch{}
+  if(had||books.length)return;
+  books=JSON.parse(d.textContent);shelf();route();
+}).catch(()=>{});
 </script>
 </body>
 </html>
