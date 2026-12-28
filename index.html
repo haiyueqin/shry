@@ -38,6 +38,7 @@ textarea{height:52vh;resize:vertical;font-family:ui-monospace,Menlo,"PingFang SC
     <button class="main" id="pub">保存到书架</button>
     <button id="exp">导出单本</button>
     <button id="copy">复制代码</button>
+    <button id="nextch">清空，写下一章</button>
     <button id="neu">新建</button>
    </div>
    <div id="msg" class="hint" role="status"></div>
@@ -176,6 +177,30 @@ $('copy').onclick=()=>copy($('code').value,$('msg'));
 let sureNew=0;
 $('neu').onclick=()=>{if(!sureNew){sureNew=1;say('再点一次“新建”会清空当前草稿');setTimeout(()=>sureNew=0,4000);return}sureNew=0;say('');$('pw').value='';fill({title:'',code:'@角色A\n位置：右\n--\n@角色B\n\nnarrator：\n'});store.set(draft())};
 
+// 下一章：保留角色设置，清掉正文，另存为新的一本
+function nextTitle(t){
+  const m=t.match(/^(.*?)第\s*([0-9]+|[一二三四五六七八九十]+)\s*章/);
+  if(!m)return'';
+  const c='一二三四五六七八九',old=m[2];let n=Number(old);
+  if(isNaN(n)){const i=old.indexOf('十');n=i<0?c.indexOf(old)+1:(i?c.indexOf(old[0])+1:1)*10+(old[i+1]?c.indexOf(old[i+1])+1:0)}
+  n++;
+  const zh=x=>x<10?c[x-1]:(x<20?'':c[Math.floor(x/10)-1])+'十'+(x%10?c[x%10-1]:'');
+  return m[1]+'第'+(/[0-9]/.test(old)||n>99?n:zh(n))+'章 ';
+}
+function rolesOnly(code){
+  const out=[];let cur=null;
+  for(const raw of code.split(/\r?\n/)){
+    const s=raw.trim();
+    if(/^[@＠]/.test(s)){cur=[s];out.push(cur)}
+    else if(cur&&/^(头像|颜色|位置)\s*[:：]/.test(s))cur.push(s);
+    else if(s)cur=null;
+  }
+  return out.length?out.map(r=>r.join('\n')).join('\n--\n')+'\n\n':'';
+}
+let sureNext=0;
+$('nextch').onclick=()=>{
+  if(!sureNext){sureNext=1;say('这一章点过“保存到书架”了吗？再点一次就清空正文');setTimeout(()=>sureNext=0,5000);return}
+  sureNext=0;fill({title:nextTitle($('title').value),code:rolesOnly($('code').value)});store.set(draft());say('已清空，角色设置保留。')};
 function show(v){for(const s of['write','shelf','read'])$(s).hidden=s!==v;$('tWrite').className=v==='write'?'on':'';$('tShelf').className=v==='write'?'':'on'}
 function route(){
   const h=location.hash.slice(1);
