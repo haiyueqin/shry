@@ -47,8 +47,9 @@ textarea{height:52vh;resize:vertical;font-family:ui-monospace,Menlo,"PingFang SC
 位置：右　　可选，气泡靠右
 --　　　　　分隔不同的角色设置
 角色名：内容　对话
-＝内容　　　　居中气泡（旁白、提示、时间都行）
-narrator：内容　旁白
+n内容　　　　旁白
+#n内容　　　接着上一段旁白换一行
+#内容　　　　虚线气泡，居中
 #　　　　　单独一行 = 分隔线；写在句子里 = 换行</div></details>
   </div>
   <div class="box" id="preview"></div>
@@ -67,7 +68,7 @@ narrator：内容　旁白
 .body{max-width:78%}.name{font-size:12px;color:var(--sub)}.r .name{text-align:right}
 .bub{background:var(--b);border-radius:4px 14px 14px 14px;padding:7px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.r .bub{border-radius:14px 4px 14px 14px}
 .nar{text-align:center;color:var(--sub);margin:14px 8%;white-space:pre-wrap;overflow-wrap:anywhere}
-.mid{width:fit-content;max-width:82%;margin:12px auto;padding:7px 14px;border-radius:14px;background:rgba(128,122,138,.18);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
+.mid{width:fit-content;max-width:82%;margin:12px auto;padding:7px 14px;border-radius:14px;border:1.5px dashed var(--sub);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
 .sep{text-align:center;color:var(--sub);margin:18px 0;letter-spacing:8px}
 .book{display:block;width:100%;text-align:left;border-radius:14px;margin:8px 0;padding:12px 16px}
 .cm{margin-top:16px}.cm input,.cm textarea{margin-bottom:8px}.cm textarea{height:90px;font-family:inherit}.c{border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.c small{display:block;color:var(--sub)}.c.re{margin-left:24px}.badge{display:inline-block;background:var(--acc);color:var(--card);border-radius:6px;padding:0 6px;margin:0 4px;font-size:12px}.c button{display:block;border:0;background:none;padding:0;color:var(--acc);font-size:13px}
@@ -83,7 +84,11 @@ function renderNovel(box,title,code,limit){
   for(const raw of code.split(/\r?\n/)){
     const s=raw.trim(); let m;
     if(!s)continue;
-    if(/^[=＝]/.test(s)){const text=s.slice(1).trim().replace(/[#＃]/g,'\n');cur=null;items.push({t:'mid',text});continue}
+    const br=t=>t.replace(/[#＃](n(?![A-Za-z]))?/g,'\n');
+    if(m=s.match(/^[#＃]n(?![A-Za-z])[\s:：]*(.*)$/)){ // #n：接在上一段旁白后换行
+      const p=items[items.length-1];cur=null;
+      if(p&&(p.t==='nar'||p.t==='mid'))p.text+='\n'+br(m[1]);else items.push({t:'nar',text:br(m[1])});continue}
+    if(m=s.match(/^(?:[#＃]|[=＝])\s*(.+)$/)){cur=null;items.push({t:'mid',text:br(m[1])});continue}
     if(/^(--|——)$/.test(s)){cur=null;continue}
     if(s==='#'||s==='＃'){cur=null;items.push({t:'sep'});continue}
     if(m=s.match(/^[@＠]\s*[:：]?\s*(.+)$/)){cur=role(m[1].trim());continue}
@@ -93,7 +98,9 @@ function renderNovel(box,title,code,limit){
       if(m[1]==='位置')cur.r=m[2].startsWith('右');
       continue}
     cur=null;
-    const text=(m?m[2]:s).replace(/[#＃]/g,'\n');
+    const n=!(m&&roles.has(m[1].trim()))&&s.match(/^n(?![A-Za-z])[\s:：]*(.*)$/);
+    if(n){items.push({t:'nar',text:br(n[1])});continue}
+    const text=br(m?m[2]:s);
     const who=m?m[1].trim():'narrator';
     if(/^(narrator|旁白)$/i.test(who))items.push({t:'nar',text});
     else{role(who);items.push({t:'say',who,text})}
@@ -146,18 +153,18 @@ const sample=`@林夏
 @周屿
 颜色：蓝
 --
-narrator：晚上十一点，林夏的手机亮了一下。
+n晚上十一点，林夏的手机亮了一下。
 周屿：你睡了吗？
 林夏：睡了。#现在是梦游在回你。
 周屿：那梦游的人，能下楼一趟吗
 林夏：？？外面零下三度
 周屿：我知道。#我在你楼下。
 #
-narrator：她拉开窗帘。路灯下站着一个人，怀里鼓鼓的。
+n她拉开窗帘。路灯下站着一个人，怀里鼓鼓的。
 林夏：你怀里藏了什么
 周屿：烤红薯。
 周屿：再不下来它就凉了，我也是。
-＝单元楼的门开了`;
+#单元楼的门开了`;
 let books=[],editing=null,opened=null,limit=null,total=0,askDel=false,sureOpen=false;
 const unlocked=new Map();
 
@@ -175,7 +182,7 @@ const say=t=>$('msg').textContent=t;
 async function copy(text,out){try{await navigator.clipboard.writeText(text);out.textContent='已复制'}catch{out.textContent='请手动复制：\n'+text}}
 $('copy').onclick=()=>copy($('code').value,$('msg'));
 let sureNew=0;
-$('neu').onclick=()=>{if(!sureNew){sureNew=1;say('再点一次“新建”会清空当前草稿');setTimeout(()=>sureNew=0,4000);return}sureNew=0;say('');$('pw').value='';fill({title:'',code:'@角色A\n位置：右\n--\n@角色B\n\nnarrator：\n'});store.set(draft())};
+$('neu').onclick=()=>{if(!sureNew){sureNew=1;say('再点一次“新建”会清空当前草稿');setTimeout(()=>sureNew=0,4000);return}sureNew=0;say('');$('pw').value='';fill({title:'',code:'@角色A\n位置：右\n--\n@角色B\n\nn\n'});store.set(draft())};
 
 // 下一章：保留角色设置，清掉正文，另存为新的一本
 function nextTitle(t){
