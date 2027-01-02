@@ -49,7 +49,8 @@ textarea{height:52vh;resize:vertical;font-family:ui-monospace,Menlo,"PingFang SC
 角色名：内容　对话
 n内容　　　　旁白
 =内容　　　　虚线气泡，居中
-#　　　　　单独一行 = 分隔线；写在句子里 = 换行</div></details>
+#内容　　　　写在开头 = 空一行，再显示旁白
+#　　　　　单独一行 = 分隔线；写在句子中间 = 换行</div></details>
   </div>
   <div class="box" id="preview"></div>
  </div>
@@ -68,6 +69,7 @@ n内容　　　　旁白
 .bub{background:var(--b);border-radius:4px 14px 14px 14px;padding:7px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.r .bub{border-radius:14px 4px 14px 14px}
 .nar{text-align:center;color:var(--sub);margin:14px 8%;white-space:pre-wrap;overflow-wrap:anywhere}
 .mid{width:fit-content;max-width:82%;margin:12px auto;padding:7px 14px;border-radius:14px;border:1.5px dashed var(--sub);text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
+.nar.gap{margin-top:26px}
 .sep{text-align:center;color:var(--sub);margin:18px 0;letter-spacing:8px}
 .book{display:block;width:100%;text-align:left;border-radius:14px;margin:8px 0;padding:12px 16px}
 .cm{margin-top:16px}.cm input,.cm textarea{margin-bottom:8px}.cm textarea{height:90px;font-family:inherit}.c{border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.c small{display:block;color:var(--sub)}.c.re{margin-left:24px}.badge{display:inline-block;background:var(--acc);color:var(--card);border-radius:6px;padding:0 6px;margin:0 4px;font-size:12px}.c button{display:block;border:0;background:none;padding:0;color:var(--acc);font-size:13px}
@@ -97,9 +99,8 @@ function renderNovel(box,title,code,limit){
     // 气泡：只有 @ 设置过的角色名后面直接跟冒号
     if(m&&declared.has(m[1].trim())){items.push({t:'say',who:m[1].trim(),text:br(m[2])});continue}
     if(/^[=＝]/.test(s)){items.push({t:'mid',text:br(s.slice(1).trim())});continue}
-    if(/^[#＃]/.test(s)){ // 行首的 #：接着上一段旁白换行
-      const p=items[items.length-1],text=br(s.slice(1).replace(/^\s+/,''));
-      if(p&&(p.t==='nar'||p.t==='mid'))p.text+='\n'+text;else items.push({t:'nar',text});continue}
+    if(/^[#＃]/.test(s)){ // 行首的 #：空一行，再显示旁白
+      items.push({t:'nar',gap:true,text:br(s.slice(1).trim().replace(/^[nN](?![A-Za-z])[\s:：]*/,''))});continue}
     items.push({t:'nar',text:br(s.replace(/^[nN](?![A-Za-z])[\s:：]*/,''))});
   }
   const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
@@ -107,7 +108,7 @@ function renderNovel(box,title,code,limit){
   for(const it of items.slice(0,limit??items.length)){
     if(it.t==='sep')wrap.append(el('div','sep','◆◆◆'));
     else if(it.t==='mid')wrap.append(el('div','mid',it.text));
-    else if(it.t==='nar')wrap.append(el('div','nar',it.text));
+    else if(it.t==='nar')wrap.append(el('div',it.gap?'nar gap':'nar',it.text));
     else{const r=roles.get(it.who),row=el('div','msg'+(r.r?' r':'')),b=el('div','body');
       row.style.setProperty('--c',r.c);row.style.setProperty('--b',r.c+'33');b.append(el('div','name',it.who),el('div','bub',it.text));row.append(b);wrap.append(row)}
   }
