@@ -48,8 +48,7 @@ textarea{height:52vh;resize:vertical;font-family:ui-monospace,Menlo,"PingFang SC
 --　　　　　分隔不同的角色设置
 角色名：内容　对话
 n内容　　　　旁白
-#n内容　　　接着上一段旁白换一行
-#内容　　　　虚线气泡，居中
+=内容　　　　虚线气泡，居中
 #　　　　　单独一行 = 分隔线；写在句子里 = 换行</div></details>
   </div>
   <div class="box" id="preview"></div>
@@ -81,29 +80,27 @@ function renderNovel(box,title,code,limit){
   const auto=Object.values(colors), roles=new Map(), items=[];
   let cur=null;
   const role=n=>{if(!roles.has(n))roles.set(n,{c:auto[roles.size%auto.length],r:false});return roles.get(n)};
+  const declared=new Set([...code.matchAll(/^\s*[@＠]\s*[:：]?\s*(.+?)\s*$/gm)].map(x=>x[1]));
+  const br=t=>t.replace(/[#＃]/g,'\n');
   for(const raw of code.split(/\r?\n/)){
     const s=raw.trim(); let m;
     if(!s)continue;
-    const br=t=>t.replace(/[#＃](n(?![A-Za-z]))?/g,'\n');
-    if(m=s.match(/^[#＃]n(?![A-Za-z])[\s:：]*(.*)$/)){ // #n：接在上一段旁白后换行
-      const p=items[items.length-1];cur=null;
-      if(p&&(p.t==='nar'||p.t==='mid'))p.text+='\n'+br(m[1]);else items.push({t:'nar',text:br(m[1])});continue}
-    if(m=s.match(/^(?:[#＃]|[=＝])\s*(.+)$/)){cur=null;items.push({t:'mid',text:br(m[1])});continue}
     if(/^(--|——)$/.test(s)){cur=null;continue}
     if(s==='#'||s==='＃'){cur=null;items.push({t:'sep'});continue}
     if(m=s.match(/^[@＠]\s*[:：]?\s*(.+)$/)){cur=role(m[1].trim());continue}
-    m=s.match(/^([^:：]{1,20})[:：]\s*(.*)$/);
-    if(cur&&m&&/^(头像|颜色|位置)$/.test(m[1])){
-      if(m[1]==='颜色'&&colors[m[2][0]])cur.c=colors[m[2][0]];
-      if(m[1]==='位置')cur.r=m[2].startsWith('右');
+    m=s.match(/^([^:：]+)[:：]\s*(.*)$/);
+    if(cur&&m&&/^(颜色|位置)$/.test(m[1].trim())){
+      if(m[1].trim()==='颜色'&&colors[m[2][0]])cur.c=colors[m[2][0]];
+      if(m[1].trim()==='位置')cur.r=m[2].startsWith('右');
       continue}
     cur=null;
-    const n=!(m&&roles.has(m[1].trim()))&&s.match(/^n(?![A-Za-z])[\s:：]*(.*)$/);
-    if(n){items.push({t:'nar',text:br(n[1])});continue}
-    const text=br(m?m[2]:s);
-    const who=m?m[1].trim():'narrator';
-    if(/^(narrator|旁白)$/i.test(who))items.push({t:'nar',text});
-    else{role(who);items.push({t:'say',who,text})}
+    // 气泡：只有 @ 设置过的角色名后面直接跟冒号
+    if(m&&declared.has(m[1].trim())){items.push({t:'say',who:m[1].trim(),text:br(m[2])});continue}
+    if(/^[=＝]/.test(s)){items.push({t:'mid',text:br(s.slice(1).trim())});continue}
+    if(/^[#＃]/.test(s)){ // 行首的 #：接着上一段旁白换行
+      const p=items[items.length-1],text=br(s.slice(1).replace(/^\s+/,''));
+      if(p&&(p.t==='nar'||p.t==='mid'))p.text+='\n'+text;else items.push({t:'nar',text});continue}
+    items.push({t:'nar',text:br(s.replace(/^[nN](?![A-Za-z])[\s:：]*/,''))});
   }
   const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
   const wrap=el('div','novel');wrap.append(el('h2','',title||'未命名'));
@@ -164,7 +161,7 @@ n她拉开窗帘。路灯下站着一个人，怀里鼓鼓的。
 林夏：你怀里藏了什么
 周屿：烤红薯。
 周屿：再不下来它就凉了，我也是。
-#单元楼的门开了`;
+=单元楼的门开了`;
 let books=[],editing=null,opened=null,limit=null,total=0,askDel=false,sureOpen=false;
 const unlocked=new Map();
 
